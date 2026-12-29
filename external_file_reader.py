@@ -1,13 +1,15 @@
+
 import os
 import csv
 import re
 from datetime import datetime
 
 from config import FIELD_NAMES, DEPARTMENTS
+from validation_errors import get_error_message
 
 
 def validate_csv_file(file_path):
-   
+
     # 1. Check whether the file exists
     if not os.path.isfile(file_path):
         print("Error: File does not exist.")
@@ -17,7 +19,9 @@ def validate_csv_file(file_path):
     if not file_path.lower().endswith(".csv"):
         print("Error: File must have a .csv extension.")
         return False
+
     errors = []
+
     required_fields = [
         "full_name",
         "date_of_birth",
@@ -26,19 +30,30 @@ def validate_csv_file(file_path):
         "join_date"
     ]
 
-    # Store previously encountered values to check duplicates
     seen_names = set()
     seen_phones = set()
     seen_emails = set()
 
-    try:
+    def add_error(row_number, field, error_code):
+        message = get_error_message(field, error_code)
+        errors.append(
+            f"Row {row_number}: {field.title()}: {message}"
+        )
 
+    try:
         # 3. Open and read the CSV file
-        with open(file_path, "r", encoding="utf-8-sig", newline="") as file:
+        with open(
+            file_path,
+            "r",
+            encoding="utf-8-sig",
+            newline=""
+        ) as file:
+
             reader = csv.reader(file)
 
             # 4. Check the CSV header
             header = next(reader, None)
+
             if header is None:
                 print("Error: CSV file is empty.")
                 return False
@@ -51,26 +66,33 @@ def validate_csv_file(file_path):
             # 5. Validate each employee record
             for row_number, row in enumerate(reader, start=2):
 
-                # Skip completely empty rows
                 if not row or all(not value.strip() for value in row):
                     continue
 
-                # Check the number of columns
                 if len(row) != len(FIELD_NAMES):
                     errors.append(
                         f"Row {row_number}: Incorrect number of columns."
                     )
                     continue
 
-                # Convert the row into a dictionary
                 employee = dict(zip(FIELD_NAMES, row))
 
                 # 6. Check required fields
+                field_mapping = {
+                    "full_name": "full name",
+                    "date_of_birth": "date of birth (yyyymmdd)",
+                    "department": "department",
+                    "job_title": "job title",
+                    "join_date": "join date (yyyymmdd)"
+                }
+
                 for field in required_fields:
                     if not employee[field].strip():
-                        errors.append(
-                            f"Row {row_number}: {field} cannot be empty."
-                        )
+                        add_error(
+                            row_number,
+                            field_mapping[field],
+                            "EMPTY"
+        )
 
                 # 7. Validate full name
                 full_name = employee["full_name"].strip()
@@ -79,24 +101,23 @@ def validate_csv_file(file_path):
                     name_key = full_name.casefold()
 
                     if name_key in seen_names:
-                        errors.append(
-                            f"Row {row_number}: Duplicate employee name."
-                        )
+                        add_error(row_number, "full name", "DUPLICATE")
                     else:
                         seen_names.add(name_key)
 
-                # 8. Validate phone number
+                # 8. Validate phone
                 phone = employee["phone"].strip()
 
                 if phone:
-                    if not re.fullmatch(r"\d{10}", phone):
-                        errors.append(
-                            f"Row {row_number}: Phone number must contain exactly 10 digits."
-                        )
+                    if phone.lower() == "skip":
+                        add_error(row_number, "phone", "SKIP_NOT_ALLOWED")
+
+                    elif not re.fullmatch(r"0\d{9}", phone):
+                        add_error(row_number, "phone", "INVALID_FORMAT")
+
                     elif phone in seen_phones:
-                        errors.append(
-                            f"Row {row_number}: Duplicate phone number."
-                        )
+                        add_error(row_number, "phone", "DUPLICATE")
+
                     else:
                         seen_phones.add(phone)
 
@@ -104,68 +125,66 @@ def validate_csv_file(file_path):
                 email = employee["email"].strip()
 
                 if email:
-                    email_key = email.casefold()
-
                     if email.lower() == "skip":
-                        errors.append(
-                            f"Row {row_number}: Email cannot contain 'skip'."
-                        )
+                        add_error(row_number, "email", "SKIP_NOT_ALLOWED")
 
                     elif not re.fullmatch(
-                        r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.(global|tech)$",
+                        r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.(global|tech)",
                         email
                     ):
-                        errors.append(
-                            f"Row {row_number}: Invalid email address."
-                        )
+                        add_error(row_number, "email", "INVALID_FORMAT")
 
-                    elif email_key in seen_emails:
-                        errors.append(
-                            f"Row {row_number}: Duplicate email address."
-                        )
+                    elif email.casefold() in seen_emails:
+                        add_error(row_number, "email", "DUPLICATE")
 
                     else:
-                        seen_emails.add(email_key)
+                        seen_emails.add(email.casefold())
 
                 # 10. Validate date of birth
                 date_of_birth = employee["date_of_birth"].strip()
 
                 if date_of_birth:
-                    try:
-                        if not re.fullmatch(r"\d{8}", date_of_birth):
-                            raise ValueError
-
-                        datetime.strptime(date_of_birth, "%Y%m%d")
-
-                    except ValueError:
-                        errors.append(
-                            f"Row {row_number}: Invalid date of birth. "
-                            "Expected format: YYYYMMDD."
+                    if not re.fullmatch(r"\d{8}", date_of_birth):
+                        add_error(
+                            row_number,
+                            "date of birth (yyyymmdd)",
+                            "INVALID_FORMAT"
                         )
+                    else:
+                        try:
+                            datetime.strptime(date_of_birth, "%Y%m%d")
+                        except ValueError:
+                            add_error(
+                                row_number,
+                                "date of birth (yyyymmdd)",
+                                "INVALID_DATE"
+                            )
 
                 # 11. Validate join date
                 join_date = employee["join_date"].strip()
 
                 if join_date:
-                    try:
-                        if not re.fullmatch(r"\d{8}", join_date):
-                            raise ValueError
-
-                        datetime.strptime(join_date, "%Y%m%d")
-
-                    except ValueError:
-                        errors.append(
-                            f"Row {row_number}: Invalid join date. "
-                            "Expected format: YYYYMMDD."
+                    if not re.fullmatch(r"\d{8}", join_date):
+                        add_error(
+                            row_number,
+                            "join date (yyyymmdd)",
+                            "INVALID_FORMAT"
                         )
+                    else:
+                        try:
+                            datetime.strptime(join_date, "%Y%m%d")
+                        except ValueError:
+                            add_error(
+                                row_number,
+                                "join date (yyyymmdd)",
+                                "INVALID_DATE"
+                            )
 
                 # 12. Validate department
                 department = employee["department"].strip()
 
                 if department and department not in DEPARTMENTS:
-                    errors.append(
-                        f"Row {row_number}: Invalid department."
-                    )
+                    add_error(row_number, "department", "INVALID")
 
     except PermissionError:
         print("Error: Permission denied. Cannot access this file.")
@@ -188,7 +207,7 @@ def validate_csv_file(file_path):
         print("\nCSV file validation failed:")
 
         for error in errors:
-            print("-", error)
+            print(f"- {error}")
 
         return False
 
@@ -199,18 +218,27 @@ def validate_csv_file(file_path):
 def read_csv_file(file_path):
     if not validate_csv_file(file_path):
         return None
-    
+
     try:
         employees = []
-        with open(file_path, "r", encoding="utf-8-sig", newline="") as file:
+
+        with open(
+            file_path,
+            "r",
+            encoding="utf-8-sig",
+            newline=""
+        ) as file:
+
             reader = csv.DictReader(file)
 
             for row in reader:
-                # Skip completely empty rows
-                if not row or all(not value.strip() for value in row.values()):
+                if not row or all(
+                    not value.strip() for value in row.values()
+                ):
                     continue
 
                 employees.append(row)
+
         return employees
 
     except (PermissionError, UnicodeDecodeError, csv.Error, OSError) as error:
