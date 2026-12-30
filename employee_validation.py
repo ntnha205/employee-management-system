@@ -116,7 +116,7 @@ def get_validated_input(field_name, employees, validator):
     while True:
         value = input(f"Enter {field_name}: ").strip()
 
-        if value.lower() == "exit":
+        if value.lower() == "exit" :
             return None
 
         errors = validator(value, employees)
@@ -132,3 +132,4 @@ def get_validated_input(field_name, employees, validator):
                 error
             )
             print(f"- {message}")
+

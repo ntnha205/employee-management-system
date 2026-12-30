@@ -38,9 +38,9 @@ ERROR_MESSAGES = {
         "INVALID_DATE": "Date is not a valid calendar date.",
     },
 
-"department": {
-    "EMPTY": "Department cannot be empty.",
-    "INVALID": "Department does not exist in the department list.",
+    "department": {
+        "EMPTY": "Department cannot be empty.",
+        "INVALID": "Department does not exist in the department list.",
     },
 
     "job title": {
