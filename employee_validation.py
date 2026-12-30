@@ -1,54 +1,68 @@
+
 import re
-import csv
-import os
 from datetime import datetime
-from config import DEPARTMENTS, FIELD_NAMES
+
+from config import DEPARTMENTS
+from validation_errors import get_error_message
+
 
 def validate_full_name(full_name, employees=None):
-    if not full_name.strip():
-        return False
+    errors = []
 
-    if not validate_unique_field(full_name, employees, 'full_name'):
-        return False
-    return True
-    
+    if not full_name.strip():
+        errors.append("EMPTY")
+    elif not validate_unique_field(
+        full_name, employees, "full_name"
+    ):
+        errors.append("DUPLICATE")
+
+    return errors
+
 
 def validate_phone(phone, employees=None):
-    if phone.lower()=="skip":
-        return True
-    
-    if not re.fullmatch(r'0\d{9}', phone):
-        return False
-    
-    if not validate_unique_field(phone, employees, 'phone'):
-        return False
-    
-    return True
+    errors = []
+
+    if not phone or phone.lower() == "skip":
+        return errors
+
+    if not re.fullmatch(r"0\d{9}", phone):
+        errors.append("INVALID_FORMAT")
+    elif not validate_unique_field(phone, employees, "phone"):
+        errors.append("DUPLICATE")
+
+    return errors
 
 
 def validate_email(email, employees=None):
-    if email.lower() == "skip":
-        return True
+    errors = []
 
-    if not re.fullmatch(r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.(global|tech)$', email):
-        return False
+    if not email or email.lower() == "skip":
+        return errors
 
-    if not validate_unique_field(email, employees, 'email'):
-        return False
+    if not re.fullmatch(
+        r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.(global|tech)",
+        email
+    ):
+        errors.append("INVALID_FORMAT")
+    elif not validate_unique_field(email, employees, "email"):
+        errors.append("DUPLICATE")
 
-    return True
-    
+    return errors
+
 
 def validate_date(date_string, employees=None):
+    errors = []
+
     if not re.fullmatch(r"\d{8}", date_string):
-        return False
+        errors.append("INVALID_FORMAT")
+        return errors
 
     try:
         datetime.strptime(date_string, "%Y%m%d")
-        return True
-
     except ValueError:
-        return False
+        errors.append("INVALID_DATE")
+
+    return errors
 
 
 def display_departments():
@@ -59,35 +73,40 @@ def display_departments():
 
 
 def validate_department(department, employees=None):
-    if not department.strip().isdigit():
-        return False
+    errors = []
+
+    if not department.isdigit():
+        errors.append("NOT_NUMBER")
+        return errors
 
     choice = int(department)
 
-    if 1 <= choice <= len(DEPARTMENTS):
-        return True
+    if not 1 <= choice <= len(DEPARTMENTS):
+        errors.append("OUT_OF_RANGE")
 
-    return False
+    return errors
 
 
 def validate_job_title(job_title, employees=None):
-    if not job_title.strip():
-        return False
+    errors = []
 
-    return True
+    if not job_title.strip():
+        errors.append("EMPTY")
+
+    return errors
 
 
 def validate_unique_field(value, employees, field):
-    if value.lower() == "skip":
+    if not value or value.lower() == "skip":
+        return True
+
+    if employees is None:
         return True
 
     for employee in employees:
-        existing_value = employee.get(field)
+        existing_value = employee.get(field, "").strip()
 
-        if not existing_value:
-            continue
-
-        if existing_value.lower() == value.lower():
+        if existing_value and existing_value.casefold() == value.strip().casefold():
             return False
 
     return True
@@ -97,12 +116,20 @@ def get_validated_input(field_name, employees, validator):
     while True:
         value = input(f"Enter {field_name}: ").strip()
 
-        if value.lower() == "exit":
+        if value.lower() == "exit" :
             return None
 
-        if validator(value, employees):
+        errors = validator(value, employees)
+
+        if not errors:
             return value
 
-        print(f"Invalid {field_name}. Please try again.")
+        print(f"\n{field_name.title()} validation failed:")
 
+        for error in errors:
+            message = get_error_message(
+                field_name.lower(),
+                error
+            )
+            print(f"- {message}")
 

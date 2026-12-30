@@ -1,31 +1,39 @@
+
 import csv
 import os
 
 from config import FILE_NAME, FIELD_NAMES
 from external_file_reader import read_csv_file
 from employee_management import load_employees
+from validation_errors import get_error_message
 
 
 def check_duplicate_employee(employee, employees):
-    for existing in employees:
+    errors = []
 
-        # Check duplicate full name
-        if employee["full_name"].strip().lower() == existing["full_name"].strip().lower():
-            return "Duplicate full name"
+    fields = {
+        "full_name": "full name",
+        "phone": "phone",
+        "email": "email"
+    }
 
-        # Check duplicate phone
-        phone = employee.get("phone", "").strip()
+    for field, error_field in fields.items():
+        value = employee.get(field, "").strip()
 
-        if phone and phone == existing.get("phone", "").strip():
-            return "Duplicate phone"
+        if not value:
+            continue
 
-        # Check duplicate email
-        email = employee.get("email", "").strip()
+        for existing in employees:
+            existing_value = existing.get(field, "").strip()
 
-        if email and email.lower() == existing.get("email", "").strip().lower():
-            return "Duplicate email"
+            if not existing_value:
+                continue
 
-    return None
+            if value.casefold() == existing_value.casefold():
+                errors.append((error_field, "DUPLICATE"))
+                break
+
+    return errors
 
 
 def validate_import_employees(import_employees, existing_employees):
@@ -33,17 +41,18 @@ def validate_import_employees(import_employees, existing_employees):
     checked_employees = []
 
     for index, employee in enumerate(import_employees, start=1):
-
         employees_to_check = existing_employees + checked_employees
 
-        duplicate_error = check_duplicate_employee(
+        duplicate_errors = check_duplicate_employee(
             employee,
             employees_to_check
         )
 
-        if duplicate_error:
+        for field, error_code in duplicate_errors:
+            message = get_error_message(field, error_code)
+
             errors.append(
-                f"Row {index}: {duplicate_error} - {employee['full_name']}"
+                f"Record {index}: {field.title()}: {message}"
             )
 
         checked_employees.append(employee)
@@ -74,7 +83,7 @@ def append_employees(import_employees):
 
 
 def import_employees(file_path):
-    # Step 1: Read employees from the external CSV file
+    # Step 1: Read and validate external CSV
     import_data = read_csv_file(file_path)
 
     if import_data is None:
@@ -84,14 +93,14 @@ def import_employees(file_path):
     # Step 2: Load existing employees
     existing_employees = load_employees()
 
-    # Step 3: Check for duplicate employees
+    # Step 3: Check duplicate employees
     errors = validate_import_employees(
         import_data,
         existing_employees
     )
 
     if errors:
-        print("Import failed. The following errors were found:")
+        print("\nImport failed. The following errors were found:")
 
         for error in errors:
             print(f"- {error}")
